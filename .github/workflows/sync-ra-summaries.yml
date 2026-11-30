@@ -33,13 +33,22 @@ jobs:
       - name: Run extraction
         run: python sap-architecture-assistant/scripts/extract-ra-summaries.py "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/sap-architecture-assistant"
 
+      # The web UI reads its own docs copy and search index, not the summaries; refresh both.
+      - name: Refresh UI docs snapshot and search index
+        run: |
+          python sap-architecture-assistant/scripts/refresh-ui-snapshot.py "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/sap-architecture-assistant" "$RUNNER_TEMP/report.md"
+          { echo "Automated re-extraction after an upstream architecture-center update. Review before merging - the extraction script is a deterministic keyword pass, not a full read."; echo; cat "$RUNNER_TEMP/report.md"; } > "$RUNNER_TEMP/pr-body.md"
+
       - name: Open PR if anything changed
         uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.ASSISTANT_REPO_TOKEN }}
           path: sap-architecture-assistant
           branch: sync/ra-summaries
-          title: "Sync RA summaries from architecture-center"
-          body: "Automated re-extraction after an upstream architecture-center update. Review before merging - the extraction script is a deterministic keyword pass, not a full read."
-          commit-message: "Sync RA summaries from architecture-center"
-          add-paths: knowledge/ra-summaries/**
+          title: "Sync RA summaries and UI snapshot from architecture-center"
+          body-path: ${{ runner.temp }}/pr-body.md
+          commit-message: "Sync RA summaries and UI snapshot from architecture-center"
+          add-paths: |
+            knowledge/ra-summaries/**
+            ui/sap-docs/**
+            ui/frontend/data/ra-index.json
