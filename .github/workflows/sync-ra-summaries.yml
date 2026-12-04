@@ -39,6 +39,19 @@ jobs:
           python sap-architecture-assistant/scripts/refresh-ui-snapshot.py "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/sap-architecture-assistant" "$RUNNER_TEMP/report.md"
           { echo "Automated re-extraction after an upstream architecture-center update. Review before merging - the extraction script is a deterministic keyword pass, not a full read."; echo; cat "$RUNNER_TEMP/report.md"; } > "$RUNNER_TEMP/pr-body.md"
 
+      # Claude Code updates an installed plugin only when its version changes, so bump the patch when content changed.
+      - name: Bump plugin patch version if content changed
+        working-directory: sap-architecture-assistant
+        run: |
+          if [ -z "$(git status --porcelain -- knowledge/ra-summaries ui/sap-docs ui/frontend/data/ra-index.json)" ]; then
+            echo "No content change: version not bumped."; exit 0
+          fi
+          version=$(python -c 'import json; print(json.load(open(".claude-plugin/plugin.json"))["version"])')
+          new="${version%.*}.$(( ${version##*.} + 1 ))"
+          sed -i "s/\"version\": \"$version\"/\"version\": \"$new\"/" .claude-plugin/plugin.json
+          grep -q "\"version\": \"$new\"" .claude-plugin/plugin.json
+          printf '\nPlugin version: %s -> %s (merge to make the plugin update pick this up).\n' "$version" "$new" >> "$RUNNER_TEMP/pr-body.md"
+
       - name: Open PR if anything changed
         uses: peter-evans/create-pull-request@v8
         with:
@@ -52,3 +65,4 @@ jobs:
             knowledge/ra-summaries/**
             ui/sap-docs/**
             ui/frontend/data/ra-index.json
+            .claude-plugin/plugin.json
